@@ -1,4 +1,4 @@
-# churn-drivers-analysis
+# Churn-Drivers-Analysis
 Customer churn and subscription driver analysis using SQL, Python, and BI dashboards.
 # Telco Customer Churn & Risk Analysis
 
