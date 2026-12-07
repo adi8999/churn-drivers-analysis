@@ -1,0 +1,1205 @@
+import json
+from pathlib import Path
+import pandas as pd
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+INPUT_CSV = BASE_DIR / "data" / "processed" / "customers_scored.csv"
+OUTPUT_HTML = BASE_DIR / "dashboard.html"
+
+
+def assign_tenure_bucket(series: pd.Series) -> pd.Series:
+    """Bucket tenure_months into the same ordered cohorts used in SQL."""
+    return pd.cut(
+        series,
+        bins=[-1, 6, 12, 24, 48, 10_000],
+        labels=[
+            "0-6 months",
+            "7-12 months",
+            "13-24 months",
+            "25-48 months",
+            "49+ months",
+        ],
+    ).astype(str)
+
+
+def build_aggregates(df: pd.DataFrame) -> list[dict]:
+    """Aggregate customer metrics by (contract, payment_method, tenure_bucket)."""
+    records = []
+    group_cols = ["contract", "payment_method", "tenure_bucket"]
+    for (contract, payment, tenure), grp in df.groupby(group_cols, dropna=False):
+        churned_mask = grp["churn_value"] == 1
+        high_risk_mask = (grp["churn_value"] == 0) & (grp["churn_risk_tier"] == "High")
+        records.append({
+            "contract": str(contract),
+            "payment_method": str(payment),
+            "tenure_bucket": str(tenure),
+            "total_customers": int(len(grp)),
+            "churned_customers": int(churned_mask.sum()),
+            "revenue_lost": round(float(grp.loc[churned_mask, "monthly_charges"].sum()), 2),
+            "high_risk_users": int(high_risk_mask.sum()),
+            "revenue_at_risk": round(float(grp.loc[high_risk_mask, "monthly_charges"].sum()), 2),
+        })
+    return records
+
+
+def build_reason_aggregates(df: pd.DataFrame) -> list[dict]:
+    """Aggregate churned customers by (contract, payment_method, tenure_bucket, churn_reason)."""
+    churned = df[df["churn_value"] == 1].copy()
+    churned["churn_reason"] = churned["churn_reason"].fillna("Not Specified")
+    records = []
+    group_cols = ["contract", "payment_method", "tenure_bucket", "churn_reason"]
+    for (contract, payment, tenure, reason), grp in churned.groupby(group_cols, dropna=False):
+        records.append({
+            "contract": str(contract),
+            "payment_method": str(payment),
+            "tenure_bucket": str(tenure),
+            "churn_reason": str(reason),
+            "churned_customers": int(len(grp)),
+            "revenue_lost": round(float(grp["monthly_charges"].sum()), 2),
+        })
+    return records
+
+
+def build_watchlist(df: pd.DataFrame) -> list[dict]:
+    """Extract active high-risk customers sorted by churn probability and monthly charges."""
+    active_high = df[(df["churn_value"] == 0) & (df["churn_risk_tier"] == "High")].copy()
+    active_high = active_high.sort_values(
+        by=["churn_risk_prob", "monthly_charges"],
+        ascending=[False, False],
+    )
+    records = []
+    for _, row in active_high.iterrows():
+        records.append({
+            "customer_id": str(row["customer_id"]),
+            "contract": str(row["contract"]),
+            "payment_method": str(row["payment_method"]),
+            "tenure_bucket": str(row["tenure_bucket"]),
+            "tenure_months": int(row["tenure_months"]),
+            "internet_service": str(row["internet_service"]),
+            "tech_support": str(row["tech_support"]),
+            "monthly_charges": round(float(row["monthly_charges"]), 2),
+            "churn_risk_prob": round(float(row["churn_risk_prob"]) * 100, 1),
+        })
+    return records
+
+
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telco Customer Churn &amp; Revenue Risk Analysis</title>
+  <style>
+    :root {
+      --bg-page: #FFFFFF;
+      --bg-card: #F8FAFC;
+      --border-card: #E2E8F0;
+      --text-primary: #0F172A;
+      --text-secondary: #64748B;
+      --accent-risk: #E11D48;
+      --accent-risk-hover: #BE123C;
+      --bar-muted: #94A3B8;
+      --bar-muted-hover: #64748B;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: #F1F5F9;
+      color: var(--text-primary);
+      padding: 16px;
+      min-height: 100vh;
+    }
+
+    .dashboard-canvas {
+      max-width: 1280px;
+      margin: 0 auto;
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Band 1: Header Banner */
+    .header-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 8px 12px 8px;
+      border-bottom: 1px solid var(--border-card);
+    }
+
+    .header-titles h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .header-titles p {
+      margin-top: 4px;
+      font-size: 14px;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: #FFF1F2;
+      color: #BE123C;
+      border: 1px solid #FECDD3;
+      border-radius: 9999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .filter-pill.hidden {
+      display: none;
+    }
+
+    .reset-btn {
+      background: #BE123C;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .reset-btn:hover {
+      background: #9F1239;
+    }
+
+    /* Band 2: Equal-Width Top KPI Row */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding: 8px;
+    }
+
+    .kpi-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 8px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kpi-card:hover {
+      border-color: #CBD5E1;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .kpi-value {
+      font-size: 33px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-value.accent {
+      color: var(--accent-risk);
+    }
+
+    .kpi-subtitle {
+      margin-top: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .kpi-meta {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: #94A3B8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Two-Chart Rows */
+    .charts-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      padding: 0 8px;
+    }
+
+    .chart-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 8px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chart-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .chart-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      background: #FFFFFF;
+      border: 1px solid var(--border-card);
+      border-radius: 6px;
+      padding: 3px 8px;
+      user-select: none;
+    }
+
+    .chart-hint svg {
+      width: 12px;
+      height: 12px;
+      color: var(--accent-risk);
+    }
+
+    .chart-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 185px 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .bar-row.static {
+      cursor: default;
+    }
+
+    .bar-row:hover {
+      background-color: #EEF2F7;
+    }
+
+    .bar-row.dimmed {
+      opacity: 0.45;
+    }
+
+    .bar-row.selected {
+      background-color: #FFF1F2;
+      outline: 1px solid #FECDD3;
+    }
+
+    .bar-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-track {
+      position: relative;
+      height: 30px;
+      background-color: transparent;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.3s ease, background-color 0.2s ease;
+      min-width: 4px;
+    }
+
+    .bar-fill.high-risk {
+      background-color: var(--accent-risk);
+    }
+
+    .bar-row:hover .bar-fill.high-risk {
+      background-color: var(--accent-risk-hover);
+    }
+
+    .bar-fill.muted {
+      background-color: var(--bar-muted);
+    }
+
+    .bar-row:hover .bar-fill.muted {
+      background-color: var(--bar-muted-hover);
+    }
+
+    .bar-metrics {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bar-metrics span.pct {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .bar-metrics.is-top span.pct {
+      color: var(--accent-risk);
+      font-weight: 700;
+    }
+
+    .chart-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      padding-top: 6px;
+      border-top: 1px solid var(--border-card);
+    }
+
+    .legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Band 5: Active High-Risk Watchlist */
+    .watchlist-section {
+      padding: 0 8px;
+    }
+
+    .watchlist-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 8px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .watchlist-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-secondary {
+      background: #FFFFFF;
+      color: var(--text-primary);
+      border: 1px solid var(--border-card);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: #F1F5F9;
+      border-color: #CBD5E1;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border-card);
+      border-radius: 6px;
+      background: #FFFFFF;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      text-align: left;
+    }
+
+    thead th {
+      background: #F8FAFC;
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-card);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid #F1F5F9;
+      color: var(--text-primary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: #F8FAFC;
+    }
+
+    .risk-badge {
+      display: inline-block;
+      background: #FFF1F2;
+      color: #BE123C;
+      border: 1px solid #FECDD3;
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    /* Band 6: Analyst Recommendations */
+    .insights-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding: 0 8px 4px 8px;
+    }
+
+    .insight-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border-card);
+      border-left: 3px solid var(--accent-risk);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .insight-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent-risk);
+      margin-bottom: 4px;
+    }
+
+    .insight-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .insight-body {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    /* Tooltip */
+    .tooltip {
+      position: fixed;
+      pointer-events: none;
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.5;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+      z-index: 1000;
+      opacity: 0;
+      transition: opacity 0.1s ease;
+      min-width: 200px;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+    }
+
+    .tooltip-title {
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 4px;
+      color: #FFFFFF;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .charts-row,
+      .insights-row {
+        grid-template-columns: 1fr;
+      }
+      .bar-row {
+        grid-template-columns: 140px 1fr;
+      }
+    }
+
+    @media (max-width: 540px) {
+      .kpi-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard-canvas">
+    <!-- Band 1: Header Banner -->
+    <header class="header-banner">
+      <div class="header-titles">
+        <h1>Telco Customer Churn &amp; Revenue Risk Analysis</h1>
+        <p id="header-subtitle">7,043 Customers | Contract, Payment, Tenure &amp; Predictive Risk Breakdown</p>
+      </div>
+      <div class="header-controls">
+        <div id="active-filter-pill" class="filter-pill hidden">
+          <span id="active-filter-text">Filter: None</span>
+          <button class="reset-btn" id="reset-filter-btn" type="button">Reset</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Band 2: Equal-Width Top KPI Row -->
+    <section class="kpi-row" aria-label="Key Performance Indicators">
+      <div class="kpi-card">
+        <div class="kpi-value accent" id="kpi-churn-rate">—</div>
+        <div class="kpi-subtitle">Overall Churn Rate</div>
+        <div class="kpi-meta" id="kpi-churn-meta">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpi-revenue-lost">—</div>
+        <div class="kpi-subtitle">Monthly Revenue Lost</div>
+        <div class="kpi-meta" id="kpi-arr-lost">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpi-high-risk">—</div>
+        <div class="kpi-subtitle">Active High-Risk Users</div>
+        <div class="kpi-meta">Model Prob &ge; 60%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-value" id="kpi-revenue-at-risk">—</div>
+        <div class="kpi-subtitle">Active Revenue at Risk</div>
+        <div class="kpi-meta" id="kpi-arr-risk">—</div>
+      </div>
+    </section>
+
+    <!-- Band 3: Contract & Payment Churn -->
+    <section class="charts-row" aria-label="Contract and Payment Drivers">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Contract Churn</h2>
+          <span class="chart-hint" title="Click any bar to cross-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            Click bar to filter
+          </span>
+        </div>
+        <div class="chart-body" id="contract-chart"></div>
+        <div class="chart-footer">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background: #E11D48;"></span>Top Risk Driver</span>
+            <span class="legend-item"><span class="legend-dot" style="background: #94A3B8;"></span>Lower Churn Segment</span>
+          </div>
+          <span>Bar width: Churn Rate (%)</span>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Payment Churn</h2>
+          <span class="chart-hint" title="Click any bar to cross-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            Click bar to filter
+          </span>
+        </div>
+        <div class="chart-body" id="payment-chart"></div>
+        <div class="chart-footer">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background: #E11D48;"></span>Top Risk Driver</span>
+            <span class="legend-item"><span class="legend-dot" style="background: #94A3B8;"></span>Lower Churn Segment</span>
+          </div>
+          <span>Bar width: Churn Rate (%)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 4: Tenure Cliff & Top Churn Reasons -->
+    <section class="charts-row" aria-label="Tenure Cliff and Churn Reasons">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Tenure Cliff (Churn by Cohort)</h2>
+          <span class="chart-hint" title="Click any tenure cohort to cross-filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            Click bar to filter
+          </span>
+        </div>
+        <div class="chart-body" id="tenure-chart"></div>
+        <div class="chart-footer">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background: #E11D48;"></span>Peak Churn Cohort</span>
+            <span class="legend-item"><span class="legend-dot" style="background: #94A3B8;"></span>Other Cohorts</span>
+          </div>
+          <span>Ordered by lifecycle tenure</span>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Top Stated Churn Reasons</h2>
+          <span class="chart-hint">Top 6 by Churned Customers</span>
+        </div>
+        <div class="chart-body" id="reason-chart"></div>
+        <div class="chart-footer">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background: #E11D48;"></span>#1 Root Cause</span>
+            <span class="legend-item"><span class="legend-dot" style="background: #94A3B8;"></span>Other Reasons</span>
+          </div>
+          <span>Share of filtered churn</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 5: Active High-Risk Watchlist -->
+    <section class="watchlist-section" aria-label="Active High-Risk Watchlist">
+      <div class="watchlist-card">
+        <div class="chart-header">
+          <div>
+            <h2 class="chart-title">Active High-Risk Customer Watchlist</h2>
+            <p id="watchlist-subtitle" style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+              Prioritized active accounts (churn probability &ge; 60%) sorted by risk &amp; monthly spend
+            </p>
+          </div>
+          <div class="watchlist-controls">
+            <button class="btn-secondary" id="toggle-watchlist-btn" type="button">Show All</button>
+            <button class="btn-secondary" id="export-csv-btn" type="button">Export Filtered CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Customer ID</th>
+                <th>Risk Prob</th>
+                <th>Monthly Charges</th>
+                <th>Contract</th>
+                <th>Payment Method</th>
+                <th>Tenure</th>
+                <th>Internet</th>
+                <th>Tech Support</th>
+              </tr>
+            </thead>
+            <tbody id="watchlist-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 6: Executive Recommendations -->
+    <section class="insights-row" aria-label="Analyst Recommendations">
+      <div class="insight-card">
+        <div class="insight-tag">Priority 1 &middot; Onboarding Cliff</div>
+        <div class="insight-title">Protect Months 0&ndash;6 (52.94% Churn)</div>
+        <div class="insight-body">
+          41.9% of all churn occurs in the first 6 months ($49.9K/mo lost). Deploy proactive onboarding check-ins and bundled Tech Support trials in months 1&ndash;3.
+        </div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-tag">Priority 2 &middot; Payment Friction</div>
+        <div class="insight-title">Migrate Electronic Check to Auto-Pay</div>
+        <div class="insight-body">
+          Electronic check drives 60.6% of lost MRR ($84.3K/mo, 45.29% churn) vs. 15.24% for auto-credit card. Offer a $5/mo autopay credit to convert active users.
+        </div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-tag">Priority 3 &middot; Retention Outreach</div>
+        <div class="insight-title">Target Support &amp; Speed Drivers</div>
+        <div class="insight-body">
+          Support attitude (10.3%) and competitor speeds (10.1%) outrank price (5.2%). Prioritize the 316 High-Risk accounts ($25.3K/mo) with 1-year upgrade offers.
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="tooltip"></div>
+
+  <script>
+    const RAW_AGGREGATES = __AGGREGATES_JSON__;
+    const RAW_REASONS = __REASONS_JSON__;
+    const RAW_WATCHLIST = __WATCHLIST_JSON__;
+
+    const TENURE_ORDER = [
+      "0-6 months",
+      "7-12 months",
+      "13-24 months",
+      "25-48 months",
+      "49+ months",
+    ];
+
+    const state = {
+      selectedContract: null,
+      selectedPayment: null,
+      selectedTenure: null,
+      showAllWatchlist: false,
+    };
+
+    const fmtInt = (n) => n.toLocaleString("en-US");
+    const fmtCurrency = (n) =>
+      "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtPct = (n) => n.toFixed(2) + "%";
+
+    function matchesFilters(row, ignoreKey = null) {
+      if (ignoreKey !== "contract" && state.selectedContract !== null && row.contract !== state.selectedContract) {
+        return false;
+      }
+      if (ignoreKey !== "payment_method" && state.selectedPayment !== null && row.payment_method !== state.selectedPayment) {
+        return false;
+      }
+      if (ignoreKey !== "tenure_bucket" && state.selectedTenure !== null && row.tenure_bucket !== state.selectedTenure) {
+        return false;
+      }
+      return true;
+    }
+
+    function summarize(rows) {
+      return rows.reduce(
+        (acc, r) => {
+          acc.total += r.total_customers;
+          acc.churned += r.churned_customers;
+          acc.revLost += r.revenue_lost;
+          acc.highRisk += r.high_risk_users;
+          acc.revAtRisk += r.revenue_at_risk;
+          return acc;
+        },
+        { total: 0, churned: 0, revLost: 0, highRisk: 0, revAtRisk: 0 }
+      );
+    }
+
+    function groupByDimension(rows, key, customOrder = null) {
+      const map = new Map();
+      for (const r of rows) {
+        const k = r[key];
+        if (!map.has(k)) {
+          map.set(k, {
+            name: k,
+            total_customers: 0,
+            churned_customers: 0,
+            revenue_lost: 0,
+            high_risk_users: 0,
+            revenue_at_risk: 0,
+          });
+        }
+        const entry = map.get(k);
+        entry.total_customers += r.total_customers;
+        entry.churned_customers += r.churned_customers;
+        entry.revenue_lost += r.revenue_lost;
+        entry.high_risk_users += r.high_risk_users;
+        entry.revenue_at_risk += r.revenue_at_risk;
+      }
+      const list = Array.from(map.values()).map((d) => ({
+        ...d,
+        churn_rate: d.total_customers > 0 ? (d.churned_customers / d.total_customers) * 100 : 0,
+      }));
+      if (customOrder) {
+        return list.sort((a, b) => customOrder.indexOf(a.name) - customOrder.indexOf(b.name));
+      }
+      return list.sort((a, b) => b.churn_rate - a.churn_rate);
+    }
+
+    function groupReasons(rows) {
+      const map = new Map();
+      let totalChurned = 0;
+      for (const r of rows) {
+        totalChurned += r.churned_customers;
+        if (!map.has(r.churn_reason)) {
+          map.set(r.churn_reason, {
+            name: r.churn_reason,
+            churned_customers: 0,
+            revenue_lost: 0,
+          });
+        }
+        const entry = map.get(r.churn_reason);
+        entry.churned_customers += r.churned_customers;
+        entry.revenue_lost += r.revenue_lost;
+      }
+      return Array.from(map.values())
+        .map((d) => ({
+          ...d,
+          share_pct: totalChurned > 0 ? (d.churned_customers / totalChurned) * 100 : 0,
+        }))
+        .sort((a, b) => b.churned_customers - a.churned_customers)
+        .slice(0, 6);
+    }
+
+    const tooltipEl = document.getElementById("tooltip");
+
+    function showTooltip(event, html) {
+      tooltipEl.innerHTML = html;
+      tooltipEl.classList.add("visible");
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      const offset = 14;
+      let x = event.clientX + offset;
+      let y = event.clientY + offset;
+      const rect = tooltipEl.getBoundingClientRect();
+      if (x + rect.width > window.innerWidth - 8) x = event.clientX - rect.width - offset;
+      if (y + rect.height > window.innerHeight - 8) y = event.clientY - rect.height - offset;
+      tooltipEl.style.left = `${x}px`;
+      tooltipEl.style.top = `${y}px`;
+    }
+
+    function hideTooltip() {
+      tooltipEl.classList.remove("visible");
+    }
+
+    function renderBarChart(containerId, items, selectedValue, onSelect) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = "";
+      const maxRate = Math.max(...items.map((d) => d.churn_rate), 1);
+      const topRate = Math.max(...items.map((d) => d.churn_rate), 0);
+
+      for (const item of items) {
+        const isTopDriver = item.churn_rate === topRate && item.churn_rate > 0;
+        const isSelected = selectedValue === item.name;
+        const isDimmed = selectedValue !== null && !isSelected;
+
+        const row = document.createElement("div");
+        row.className = "bar-row" + (isSelected ? " selected" : "") + (isDimmed ? " dimmed" : "");
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+        row.setAttribute("aria-pressed", String(isSelected));
+
+        const label = document.createElement("div");
+        label.className = "bar-label";
+        label.textContent = item.name;
+        label.title = item.name;
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+
+        const fill = document.createElement("div");
+        fill.className = "bar-fill " + (isTopDriver ? "high-risk" : "muted");
+        const widthPct = Math.max((item.churn_rate / maxRate) * 58, 1.5);
+        fill.style.width = `${widthPct}%`;
+
+        const metrics = document.createElement("div");
+        metrics.className = "bar-metrics" + (isTopDriver ? " is-top" : "");
+        metrics.innerHTML = `${fmtCurrency(item.revenue_lost)} <span class="pct">/ ${fmtPct(item.churn_rate)}</span>`;
+
+        track.appendChild(fill);
+        track.appendChild(metrics);
+        row.appendChild(label);
+        row.appendChild(track);
+
+        row.addEventListener("click", () => onSelect(item.name));
+        row.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(item.name);
+          }
+        });
+        row.addEventListener("mouseenter", (e) =>
+          showTooltip(
+            e,
+            `<div class="tooltip-title">${item.name}</div>
+             <div>Customers: <strong>${fmtInt(item.total_customers)}</strong></div>
+             <div>Churned: <strong>${fmtInt(item.churned_customers)}</strong> (${fmtPct(item.churn_rate)})</div>
+             <div>Monthly Rev Lost: <strong>${fmtCurrency(item.revenue_lost)}</strong></div>
+             <div>Active High-Risk: <strong>${fmtInt(item.high_risk_users)}</strong> (${fmtCurrency(item.revenue_at_risk)})</div>`
+          )
+        );
+        row.addEventListener("mousemove", moveTooltip);
+        row.addEventListener("mouseleave", hideTooltip);
+
+        container.appendChild(row);
+      }
+    }
+
+    function renderReasonsChart(items) {
+      const container = document.getElementById("reason-chart");
+      container.innerHTML = "";
+      if (items.length === 0) {
+        container.innerHTML = `<div style="font-size: 13px; color: var(--text-secondary);">No churned customers in this filter.</div>`;
+        return;
+      }
+      const maxCount = Math.max(...items.map((d) => d.churned_customers), 1);
+      const topCount = items[0].churned_customers;
+
+      for (const item of items) {
+        const isTop = item.churned_customers === topCount && topCount > 0;
+        const row = document.createElement("div");
+        row.className = "bar-row static";
+
+        const label = document.createElement("div");
+        label.className = "bar-label";
+        label.textContent = item.name;
+        label.title = item.name;
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+
+        const fill = document.createElement("div");
+        fill.className = "bar-fill " + (isTop ? "high-risk" : "muted");
+        const widthPct = Math.max((item.churned_customers / maxCount) * 58, 1.5);
+        fill.style.width = `${widthPct}%`;
+
+        const metrics = document.createElement("div");
+        metrics.className = "bar-metrics" + (isTop ? " is-top" : "");
+        metrics.innerHTML = `${fmtInt(item.churned_customers)} <span class="pct">(${item.share_pct.toFixed(1)}% · ${fmtCurrency(item.revenue_lost)})</span>`;
+
+        track.appendChild(fill);
+        track.appendChild(metrics);
+        row.appendChild(label);
+        row.appendChild(track);
+
+        row.addEventListener("mouseenter", (e) =>
+          showTooltip(
+            e,
+            `<div class="tooltip-title">${item.name}</div>
+             <div>Churned Customers: <strong>${fmtInt(item.churned_customers)}</strong> (${item.share_pct.toFixed(1)}%)</div>
+             <div>Monthly Rev Lost: <strong>${fmtCurrency(item.revenue_lost)}</strong></div>`
+          )
+        );
+        row.addEventListener("mousemove", moveTooltip);
+        row.addEventListener("mouseleave", hideTooltip);
+
+        container.appendChild(row);
+      }
+    }
+
+    function renderWatchlist(filteredRows) {
+      const tbody = document.getElementById("watchlist-body");
+      const subtitle = document.getElementById("watchlist-subtitle");
+      const toggleBtn = document.getElementById("toggle-watchlist-btn");
+
+      const visibleRows = state.showAllWatchlist ? filteredRows : filteredRows.slice(0, 15);
+      const totalRiskSpend = filteredRows.reduce((s, r) => s + r.monthly_charges, 0);
+      subtitle.textContent = `Showing ${visibleRows.length} of ${fmtInt(filteredRows.length)} active high-risk accounts (${fmtCurrency(totalRiskSpend)}/mo at risk)`;
+      toggleBtn.textContent = state.showAllWatchlist ? "Show Top 15" : `Show All (${filteredRows.length})`;
+      toggleBtn.style.display = filteredRows.length <= 15 ? "none" : "inline-block";
+
+      if (visibleRows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-secondary);">No active high-risk customers match the active filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = visibleRows
+        .map(
+          (r) => `
+          <tr>
+            <td><strong>${r.customer_id}</strong></td>
+            <td><span class="risk-badge">${r.churn_risk_prob.toFixed(1)}%</span></td>
+            <td>${fmtCurrency(r.monthly_charges)}</td>
+            <td>${r.contract}</td>
+            <td>${r.payment_method}</td>
+            <td>${r.tenure_months} mo</td>
+            <td>${r.internet_service}</td>
+            <td>${r.tech_support}</td>
+          </tr>`
+        )
+        .join("");
+    }
+
+    function getFilteredWatchlist() {
+      return RAW_WATCHLIST.filter((r) => matchesFilters(r));
+    }
+
+    function render() {
+      const kpiRows = RAW_AGGREGATES.filter((r) => matchesFilters(r));
+      const kpi = summarize(kpiRows);
+      const churnRate = kpi.total > 0 ? (kpi.churned / kpi.total) * 100 : 0;
+
+      document.getElementById("kpi-churn-rate").textContent = fmtPct(churnRate);
+      document.getElementById("kpi-churn-meta").textContent = `${fmtInt(kpi.churned)} of ${fmtInt(kpi.total)} customers`;
+      document.getElementById("kpi-revenue-lost").textContent = fmtCurrency(kpi.revLost);
+      document.getElementById("kpi-arr-lost").textContent = `${fmtCurrency(kpi.revLost * 12)} annualized`;
+      document.getElementById("kpi-high-risk").textContent = fmtInt(kpi.highRisk);
+      document.getElementById("kpi-revenue-at-risk").textContent = fmtCurrency(kpi.revAtRisk);
+      document.getElementById("kpi-arr-risk").textContent = `${fmtCurrency(kpi.revAtRisk * 12)} annualized`;
+
+      const subtitleEl = document.getElementById("header-subtitle");
+      const pillEl = document.getElementById("active-filter-pill");
+      const pillTextEl = document.getElementById("active-filter-text");
+
+      const activeFilters = [];
+      if (state.selectedContract) activeFilters.push(`Contract: ${state.selectedContract}`);
+      if (state.selectedPayment) activeFilters.push(`Payment: ${state.selectedPayment}`);
+      if (state.selectedTenure) activeFilters.push(`Tenure: ${state.selectedTenure}`);
+
+      if (activeFilters.length > 0) {
+        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers (${activeFilters.join(" · ")}) | Contract, Payment, Tenure & Predictive Risk Breakdown`;
+        pillTextEl.textContent = activeFilters.join(" · ");
+        pillEl.classList.remove("hidden");
+      } else {
+        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers | Contract, Payment, Tenure & Predictive Risk Breakdown`;
+        pillEl.classList.add("hidden");
+      }
+
+      renderBarChart(
+        "contract-chart",
+        groupByDimension(RAW_AGGREGATES.filter((r) => matchesFilters(r, "contract")), "contract"),
+        state.selectedContract,
+        (name) => {
+          state.selectedContract = state.selectedContract === name ? null : name;
+          render();
+        }
+      );
+
+      renderBarChart(
+        "payment-chart",
+        groupByDimension(RAW_AGGREGATES.filter((r) => matchesFilters(r, "payment_method")), "payment_method"),
+        state.selectedPayment,
+        (name) => {
+          state.selectedPayment = state.selectedPayment === name ? null : name;
+          render();
+        }
+      );
+
+      renderBarChart(
+        "tenure-chart",
+        groupByDimension(RAW_AGGREGATES.filter((r) => matchesFilters(r, "tenure_bucket")), "tenure_bucket", TENURE_ORDER),
+        state.selectedTenure,
+        (name) => {
+          state.selectedTenure = state.selectedTenure === name ? null : name;
+          render();
+        }
+      );
+
+      const reasonRows = RAW_REASONS.filter((r) => matchesFilters(r));
+      renderReasonsChart(groupReasons(reasonRows));
+      renderWatchlist(getFilteredWatchlist());
+    }
+
+    document.getElementById("reset-filter-btn").addEventListener("click", () => {
+      state.selectedContract = null;
+      state.selectedPayment = null;
+      state.selectedTenure = null;
+      render();
+    });
+
+    document.getElementById("toggle-watchlist-btn").addEventListener("click", () => {
+      state.showAllWatchlist = !state.showAllWatchlist;
+      renderWatchlist(getFilteredWatchlist());
+    });
+
+    document.getElementById("export-csv-btn").addEventListener("click", () => {
+      const rows = getFilteredWatchlist();
+      const headers = [
+        "customer_id",
+        "churn_risk_prob_pct",
+        "monthly_charges",
+        "contract",
+        "payment_method",
+        "tenure_months",
+        "internet_service",
+        "tech_support",
+      ];
+      const csvLines = [
+        headers.join(","),
+        ...rows.map((r) =>
+          [
+            r.customer_id,
+            r.churn_risk_prob,
+            r.monthly_charges,
+            `"${r.contract}"`,
+            `"${r.payment_method}"`,
+            r.tenure_months,
+            `"${r.internet_service}"`,
+            `"${r.tech_support}"`,
+          ].join(",")
+        ),
+      ];
+      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "active_high_risk_watchlist.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
+  </script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    df = pd.read_csv(INPUT_CSV)
+    df["tenure_bucket"] = assign_tenure_bucket(df["tenure_months"])
+    aggregates = build_aggregates(df)
+    reasons = build_reason_aggregates(df)
+    watchlist = build_watchlist(df)
+
+    html = (
+        HTML_TEMPLATE
+        .replace("__AGGREGATES_JSON__", json.dumps(aggregates))
+        .replace("__REASONS_JSON__", json.dumps(reasons))
+        .replace("__WATCHLIST_JSON__", json.dumps(watchlist))
+    )
+    OUTPUT_HTML.write_text(html, encoding="utf-8")
+    print(
+        f"Generated {OUTPUT_HTML} with {len(aggregates)} segments, "
+        f"{len(reasons)} reason slices, and {len(watchlist)} high-risk accounts."
+    )
+
+
+if __name__ == "__main__":
+    main()
