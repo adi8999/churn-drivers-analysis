@@ -1,0 +1,114 @@
+{
+  "summary": {
+    "total_customers": 7043,
+    "churned_customers": 1869,
+    "churn_rate_pct": 26.54,
+    "monthly_revenue_lost": 139130.85,
+    "active_high_risk_users": 317,
+    "active_revenue_at_risk": 25405.7
+  },
+  "chi_square": [
+    {
+      "feature": "contract",
+      "chi2": 1184.6,
+      "p_value": 5.863038300673393e-258,
+      "cramers_v": 0.4101
+    },
+    {
+      "feature": "online_security",
+      "chi2": 850.0,
+      "p_value": 2.661149635176552e-185,
+      "cramers_v": 0.3474
+    },
+    {
+      "feature": "tech_support",
+      "chi2": 828.2,
+      "p_value": 1.4430840279998987e-180,
+      "cramers_v": 0.3429
+    },
+    {
+      "feature": "internet_service",
+      "chi2": 732.31,
+      "p_value": 9.571788222840544e-160,
+      "cramers_v": 0.3225
+    },
+    {
+      "feature": "payment_method",
+      "chi2": 648.14,
+      "p_value": 3.6823546520098007e-140,
+      "cramers_v": 0.3034
+    }
+  ],
+  "cv_metrics": {
+    "n_samples": 7043,
+    "n_folds": 5,
+    "roc_auc": 0.8547,
+    "pr_auc": 0.6646,
+    "brier_score": 0.1323,
+    "f1_at_050": 0.6131,
+    "precision_at_060": 0.7138,
+    "recall_at_060": 0.4163
+  },
+  "top_odds_ratios": [
+    {
+      "feature": "dependents_Yes",
+      "coef": -1.4024,
+      "odds_ratio": 0.246
+    },
+    {
+      "feature": "tenure_months",
+      "coef": -1.3613,
+      "odds_ratio": 0.256
+    },
+    {
+      "feature": "contract_Two year",
+      "coef": -1.2969,
+      "odds_ratio": 0.273
+    },
+    {
+      "feature": "total_charges",
+      "coef": 0.695,
+      "odds_ratio": 2.004
+    },
+    {
+      "feature": "contract_One year",
+      "coef": -0.6712,
+      "odds_ratio": 0.511
+    },
+    {
+      "feature": "internet_service_Fiber optic",
+      "coef": 0.4905,
+      "odds_ratio": 1.633
+    },
+    {
+      "feature": "online_security_Yes",
+      "coef": -0.4259,
+      "odds_ratio": 0.653
+    },
+    {
+      "feature": "tech_support_Yes",
+      "coef": -0.3946,
+      "odds_ratio": 0.674
+    },
+    {
+      "feature": "paperless_billing_Yes",
+      "coef": 0.3663,
+      "odds_ratio": 1.442
+    },
+    {
+      "feature": "payment_method_Electronic check",
+      "coef": 0.3333,
+      "odds_ratio": 1.396
+    },
+    {
+      "feature": "internet_service_No",
+      "coef": -0.2921,
+      "odds_ratio": 0.747
+    },
+    {
+      "feature": "tech_support_No internet service",
+      "coef": -0.2921,
+      "odds_ratio": 0.747
+    }
+  ]
+}
