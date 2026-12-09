@@ -351,7 +351,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .chart-body {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .bar-row {
@@ -363,6 +363,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       border-radius: 6px;
       cursor: pointer;
       transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .bar-row.compact {
+      grid-template-columns: 115px 1fr;
+      padding: 2px 6px;
     }
 
     .bar-row.static { cursor: default; }
@@ -382,10 +387,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     .bar-track {
       position: relative;
-      height: 30px;
+      height: 28px;
       display: flex;
       align-items: center;
       gap: 10px;
+    }
+
+    .bar-row.compact .bar-track {
+      height: 22px;
     }
 
     .bar-fill {
@@ -420,13 +429,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       color: var(--text-secondary);
       padding-top: 6px;
       border-top: 1px solid var(--border-card);
+      margin-top: auto;
     }
 
     .legend { display: inline-flex; align-items: center; gap: 14px; }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .legend-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 
-    /* Model Diagnostics & ROI Simulator */
     .metrics-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -486,7 +495,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       gap: 10px;
     }
 
-    /* Watchlist */
     .watchlist-section { padding: 0 8px; }
     .watchlist-card {
       background-color: var(--bg-card);
@@ -498,7 +506,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       gap: 12px;
     }
 
-    .watchlist-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .watchlist-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .input-filter, .select-filter {
+      background: #FFFFFF;
+      color: var(--text-primary);
+      border: 1px solid var(--border-card);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: var(--font-sans);
+      outline: none;
+    }
+
+    .input-filter:focus, .select-filter:focus {
+      border-color: #94A3B8;
+    }
 
     .btn-secondary {
       background: #FFFFFF;
@@ -561,6 +589,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       font-weight: 600;
     }
 
+    .selected-tag {
+      display: inline-block;
+      background: #EFF6FF;
+      color: #1D4ED8;
+      border: 1px solid #BFDBFE;
+      border-radius: 9999px;
+      padding: 1px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+
     .insights-row {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -601,7 +641,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       z-index: 1000;
       opacity: 0;
       transition: opacity 0.1s ease;
-      min-width: 200px;
+      min-width: 210px;
     }
     .tooltip.visible { opacity: 1; }
     .tooltip-title { font-weight: 700; font-size: 13px; margin-bottom: 4px; color: #FFFFFF; }
@@ -623,7 +663,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <header class="header-banner">
       <div class="header-titles">
         <h1>Telco Customer Churn &amp; Revenue Risk Analysis</h1>
-        <p id="header-subtitle">7,043 Customers | Contract, Payment, Tenure, Service Bundles &amp; Predictive Risk</p>
+        <p id="header-subtitle">7,043 Customers | Contract, Payment, Tenure, Service Bundles &amp; Predictive Lift</p>
       </div>
       <div class="header-controls">
         <div id="active-filter-pill" class="filter-pill hidden">
@@ -738,8 +778,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- Band 5: Service-Bundle Stickiness & Model Diagnostics -->
-    <section class="charts-row" aria-label="Bundle Stickiness and Model Diagnostics">
+    <!-- Band 5: Service-Bundle Stickiness & Effect Size -->
+    <section class="charts-row" aria-label="Bundle Stickiness and Effect Size">
       <div class="chart-card">
         <div class="chart-header">
           <h2 class="chart-title">Service-Bundle Stickiness (Internet &times; Add-Ons)</h2>
@@ -757,8 +797,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       <div class="chart-card">
         <div class="chart-header">
-          <h2 class="chart-title">Model Validation &amp; Effect Size (5-Fold CV)</h2>
-          <span class="chart-hint">Logistic Regression Diagnostics</span>
+          <h2 class="chart-title">Statistical Driver Strength (Cram&eacute;r&rsquo;s V)</h2>
+          <span class="chart-hint">Effect Size &amp; 5-Fold CV</span>
         </div>
         <div class="metrics-strip" id="cv-metrics-strip"></div>
         <div class="chart-body" id="cramers-chart"></div>
@@ -769,7 +809,54 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- Band 6: Interactive Retention ROI Simulator -->
+    <!-- Band 6: Out-of-Sample Decile Lift & Model Benchmark -->
+    <section class="charts-row" aria-label="Decile Lift and Model Benchmark">
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">Outreach Efficiency: Out-of-Sample Decile Lift</h2>
+          <span class="chart-hint" id="lift-highlight-pill">Top 20% Captures 56.5% Lost MRR</span>
+        </div>
+        <div class="chart-body" id="lift-chart"></div>
+        <div class="chart-footer">
+          <div class="legend">
+            <span class="legend-item"><span class="legend-dot" style="background: #E11D48;"></span>Top 20% Priority Outreach</span>
+            <span class="legend-item"><span class="legend-dot" style="background: #94A3B8;"></span>Lower Risk Deciles</span>
+          </div>
+          <span>5-Fold Out-of-Sample Predictions</span>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2 class="chart-title">5-Fold CV Classifier Benchmark</h2>
+          <span class="chart-hint">Accuracy vs. Latency &amp; Explainability</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Classifier</th>
+                <th>ROC-AUC</th>
+                <th>PR-AUC</th>
+                <th>Brier</th>
+                <th>Prec@60%</th>
+                <th>CV Time</th>
+              </tr>
+            </thead>
+            <tbody id="benchmark-body"></tbody>
+          </table>
+        </div>
+        <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.45;">
+          <strong>Selection Rationale:</strong> Calibrated Logistic Regression matches tree ensembles within <strong>0.0046 ROC-AUC</strong> while running <strong>~15&times; faster</strong> and providing direct feature Odds Ratios for CRM playbooks.
+        </p>
+        <div class="chart-footer">
+          <span>Stratified 5-Fold CV (N = 7,043)</span>
+          <span>Collinearity-free feature set</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Band 7: Interactive Retention ROI Simulator -->
     <section class="watchlist-section" aria-label="Retention ROI Simulator">
       <div class="watchlist-card">
         <div class="chart-header">
@@ -813,7 +900,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- Band 7: Actionable High-Risk Watchlist -->
+    <!-- Band 8: Actionable High-Risk Watchlist -->
     <section class="watchlist-section" aria-label="Active High-Risk Watchlist">
       <div class="watchlist-card">
         <div class="chart-header">
@@ -824,8 +911,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </p>
           </div>
           <div class="watchlist-controls">
+            <input
+              type="search"
+              id="watchlist-search"
+              class="input-filter"
+              placeholder="Search ID or driver..."
+              aria-label="Search watchlist by customer ID or driver"
+            />
+            <select id="playbook-filter" class="select-filter" aria-label="Filter by recommended playbook">
+              <option value="ALL">All Playbooks</option>
+            </select>
             <button class="btn-secondary" id="toggle-watchlist-btn" type="button">Show All</button>
-            <button class="btn-secondary" id="export-csv-btn" type="button">Export Filtered CSV</button>
+            <button class="btn-secondary" id="export-csv-btn" type="button">Export Campaign CSV</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -846,7 +943,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </section>
 
-    <!-- Band 8: Executive Recommendations -->
+    <!-- Band 9: Executive Recommendations -->
     <section class="insights-row" aria-label="Analyst Recommendations">
       <div class="insight-card">
         <div class="insight-tag">Priority 1 &middot; Onboarding Cliff</div>
@@ -856,17 +953,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       </div>
       <div class="insight-card">
-        <div class="insight-tag">Priority 2 &middot; Payment Friction</div>
+        <div class="insight-tag">Priority 2 &middot; Pareto Leakage</div>
         <div class="insight-title">Migrate Electronic Check to Auto-Pay</div>
         <div class="insight-body">
-          Electronic check drives 60.6% of lost MRR ($84.3K/mo, 45.29% churn) vs. 15.24% for auto-credit card. Offer a $5/mo autopay credit to convert active users.
+          Month-to-month &times; Electronic check alone drives 55.6% of all lost MRR ($77.3K/mo). Offer a $5/mo autopay credit to convert active accounts.
         </div>
       </div>
       <div class="insight-card">
-        <div class="insight-tag">Priority 3 &middot; Bundle &amp; Outreach</div>
-        <div class="insight-title">Bundle Security + Support on Fiber</div>
+        <div class="insight-tag">Priority 3 &middot; Targeted Lift</div>
+        <div class="insight-title">Focus Outreach on Top 20% Risk Tier</div>
         <div class="insight-body">
-          Online Security (V=0.347) and Tech Support (V=0.343) cut churn sharply. Target the High-Risk watchlist with 1-year upgrade + support bundles.
+          Top-decile accounts churn at 2.84&times; the baseline rate, and top-20% outreach captures 56.5% of lost MRR—maximizing retention ROI per agent call.
         </div>
       </div>
     </section>
@@ -887,6 +984,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       selectedContract: null,
       selectedPayment: null,
       selectedTenure: null,
+      selectedPlaybook: "ALL",
+      searchQuery: "",
       showAllWatchlist: false,
       saveRatePct: 25,
       incentiveMonthly: 10,
@@ -1131,7 +1230,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
-    function renderDiagnostics() {
+    function renderDiagnosticsAndBenchmark() {
       const cv = RAW_DIAGNOSTICS.cv_metrics;
       document.getElementById("cv-metrics-strip").innerHTML = `
         <div class="mini-stat"><div class="mini-stat-val">${cv.roc_auc.toFixed(3)}</div><div class="mini-stat-lbl">ROC-AUC (5-Fold)</div></div>
@@ -1140,8 +1239,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="mini-stat"><div class="mini-stat-val">${cv.brier_score.toFixed(3)}</div><div class="mini-stat-lbl">Brier Score</div></div>
       `;
 
-      const container = document.getElementById("cramers-chart");
-      container.innerHTML = "";
+      const cramersContainer = document.getElementById("cramers-chart");
+      cramersContainer.innerHTML = "";
       const items = RAW_DIAGNOSTICS.chi_square;
       const maxV = Math.max(...items.map((d) => d.cramers_v), 0.1);
       const topV = items[0]?.cramers_v ?? 0;
@@ -1170,8 +1269,95 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         track.appendChild(metrics);
         row.appendChild(label);
         row.appendChild(track);
-        container.appendChild(row);
+        cramersContainer.appendChild(row);
       }
+
+      // Render Decile Lift Chart
+      const liftContainer = document.getElementById("lift-chart");
+      liftContainer.innerHTML = "";
+      const deciles = RAW_DIAGNOSTICS.decile_lift || [];
+      const maxLift = Math.max(...deciles.map((d) => d.lift), 1);
+      if (deciles.length >= 2) {
+        document.getElementById("lift-highlight-pill").textContent =
+          `Top 20% Captures ${deciles[1].cum_rev_captured_pct.toFixed(1)}% Lost MRR`;
+      }
+
+      for (const d of deciles) {
+        const isPriority = d.decile <= 2;
+        const row = document.createElement("div");
+        row.className = "bar-row compact static";
+
+        const label = document.createElement("div");
+        label.className = "bar-label";
+        label.textContent = `Decile ${d.decile} (Top ${d.decile * 10}%)`;
+
+        const track = document.createElement("div");
+        track.className = "bar-track";
+
+        const fill = document.createElement("div");
+        fill.className = "bar-fill " + (isPriority ? "high-risk" : "muted");
+        fill.style.width = `${Math.max((d.lift / maxLift) * 52, 2)}%`;
+
+        const metrics = document.createElement("div");
+        metrics.className = "bar-metrics" + (isPriority ? " is-top" : "");
+        metrics.innerHTML = `${d.lift.toFixed(2)}&times; lift <span class="pct">(${d.cum_rev_captured_pct.toFixed(1)}% cum MRR)</span>`;
+
+        track.appendChild(fill);
+        track.appendChild(metrics);
+        row.appendChild(label);
+        row.appendChild(track);
+        row.addEventListener("mouseenter", (e) =>
+          showTooltip(
+            e,
+            `<div class="tooltip-title">Decile ${d.decile} (Top ${d.decile * 10}% Risk)</div>
+             <div>Decile Churn Rate: <strong>${d.churn_rate_pct.toFixed(1)}%</strong> (${d.lift.toFixed(2)}&times; lift)</div>
+             <div>Cumulative Churners Captured: <strong>${d.cum_churn_captured_pct.toFixed(1)}%</strong></div>
+             <div>Cumulative Lost MRR Captured: <strong>${d.cum_rev_captured_pct.toFixed(1)}%</strong></div>`
+          )
+        );
+        row.addEventListener("mousemove", moveTooltip);
+        row.addEventListener("mouseleave", hideTooltip);
+        liftContainer.appendChild(row);
+      }
+
+      // Render Classifier Benchmark Table
+      const benchBody = document.getElementById("benchmark-body");
+      const models = RAW_DIAGNOSTICS.model_benchmark || [];
+      benchBody.innerHTML = models
+        .map((m) => {
+          const isSelected = m.model === cv.selected_model;
+          return `
+            <tr>
+              <td><strong>${m.model}</strong>${isSelected ? '<span class="selected-tag">Deployed</span>' : ""}</td>
+              <td>${m.roc_auc.toFixed(4)}</td>
+              <td>${m.pr_auc.toFixed(4)}</td>
+              <td>${m.brier_score.toFixed(4)}</td>
+              <td>${(m.precision_at_060 * 100).toFixed(1)}%</td>
+              <td>${m.cv_runtime_ms.toFixed(0)} ms</td>
+            </tr>`;
+        })
+        .join("");
+    }
+
+    function populatePlaybookOptions() {
+      const select = document.getElementById("playbook-filter");
+      const playbooks = Array.from(new Set(RAW_WATCHLIST.map((r) => r.playbook))).sort();
+      for (const pb of playbooks) {
+        const opt = document.createElement("option");
+        opt.value = pb;
+        opt.textContent = pb;
+        select.appendChild(opt);
+      }
+    }
+
+    function getFilteredWatchlist() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return RAW_WATCHLIST.filter((r) => {
+        if (!matchesFilters(r)) return false;
+        if (state.selectedPlaybook !== "ALL" && r.playbook !== state.selectedPlaybook) return false;
+        if (q && !r.customer_id.toLowerCase().includes(q) && !r.risk_drivers.toLowerCase().includes(q)) return false;
+        return true;
+      });
     }
 
     function renderSimulator(filteredWatchlist) {
@@ -1203,7 +1389,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const visibleRows = state.showAllWatchlist ? filteredRows : filteredRows.slice(0, 15);
       const totalRiskSpend = filteredRows.reduce((s, r) => s + r.monthly_charges, 0);
-      subtitle.textContent = `Showing ${visibleRows.length} of ${fmtInt(filteredRows.length)} active high-risk accounts (${fmtCurrency(totalRiskSpend)}/mo at risk)`;
+      subtitle.textContent = `Showing ${visibleRows.length} of ${fmtInt(filteredRows.length)} matching high-risk accounts (${fmtCurrency(totalRiskSpend)}/mo at risk)`;
       toggleBtn.textContent = state.showAllWatchlist ? "Show Top 15" : `Show All (${filteredRows.length})`;
       toggleBtn.style.display = filteredRows.length <= 15 ? "none" : "inline-block";
 
@@ -1225,10 +1411,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </tr>`
         )
         .join("");
-    }
-
-    function getFilteredWatchlist() {
-      return RAW_WATCHLIST.filter((r) => matchesFilters(r));
     }
 
     function render() {
@@ -1254,11 +1436,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (state.selectedTenure) activeFilters.push(`Tenure: ${state.selectedTenure}`);
 
       if (activeFilters.length > 0) {
-        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers (${activeFilters.join(" · ")}) | Contract, Payment, Tenure, Service Bundles & Predictive Risk`;
+        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers (${activeFilters.join(" · ")}) | Contract, Payment, Tenure, Service Bundles & Predictive Lift`;
         pillTextEl.textContent = activeFilters.join(" · ");
         pillEl.classList.remove("hidden");
       } else {
-        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers | Contract, Payment, Tenure, Service Bundles & Predictive Risk`;
+        subtitleEl.textContent = `${fmtInt(kpi.total)} Customers | Contract, Payment, Tenure, Service Bundles & Predictive Lift`;
         pillEl.classList.add("hidden");
       }
 
@@ -1294,6 +1476,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       render();
     });
 
+    document.getElementById("watchlist-search").addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      const filtered = getFilteredWatchlist();
+      renderSimulator(filtered);
+      renderWatchlist(filtered);
+    });
+
+    document.getElementById("playbook-filter").addEventListener("change", (e) => {
+      state.selectedPlaybook = e.target.value;
+      const filtered = getFilteredWatchlist();
+      renderSimulator(filtered);
+      renderWatchlist(filtered);
+    });
+
     document.getElementById("toggle-watchlist-btn").addEventListener("click", () => {
       state.showAllWatchlist = !state.showAllWatchlist;
       renderWatchlist(getFilteredWatchlist());
@@ -1313,14 +1509,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const rows = getFilteredWatchlist();
       const headers = [
         "customer_id", "churn_risk_prob_pct", "monthly_charges",
-        "tenure_months", "primary_risk_drivers", "recommended_playbook",
+        "tenure_months", "contract", "payment_method",
+        "primary_risk_drivers", "recommended_playbook",
       ];
       const csvLines = [
         headers.join(","),
         ...rows.map((r) =>
           [
             r.customer_id, r.churn_risk_prob, r.monthly_charges,
-            r.tenure_months, `"${r.risk_drivers}"`, `"${r.playbook}"`,
+            r.tenure_months, `"${r.contract}"`, `"${r.payment_method}"`,
+            `"${r.risk_drivers}"`, `"${r.playbook}"`,
           ].join(",")
         ),
       ];
@@ -1328,13 +1526,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "active_high_risk_watchlist.csv";
+      a.download = "active_high_risk_campaign.csv";
       a.click();
       URL.revokeObjectURL(url);
     });
 
+    populatePlaybookOptions();
     renderBundles();
-    renderDiagnostics();
+    renderDiagnosticsAndBenchmark();
     render();
   </script>
 </body>
