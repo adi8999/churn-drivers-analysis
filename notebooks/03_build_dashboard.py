@@ -6,6 +6,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 INPUT_CSV = BASE_DIR / "data" / "processed" / "customers_scored.csv"
 DIAGNOSTICS_JSON = BASE_DIR / "data" / "processed" / "model_diagnostics.json"
 OUTPUT_HTML = BASE_DIR / "dashboard.html"
+PREVIEW_SVG = BASE_DIR / "assets" / "dashboard_preview.svg"
 
 
 def assign_tenure_bucket(series: pd.Series) -> pd.Series:
@@ -1541,6 +1542,112 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 """
 
 
+def write_preview_svg(diagnostics: dict) -> None:
+    """Generate a crisp, data-driven SVG preview card of the dashboard for README.md."""
+    PREVIEW_SVG.parent.mkdir(parents=True, exist_ok=True)
+    s = diagnostics["summary"]
+    cv = diagnostics["cv_metrics"]
+    top2 = diagnostics["decile_lift"][1]
+
+    churn_rate = f"{s['churn_rate_pct']:.2f}%"
+    rev_lost = f"${s['monthly_revenue_lost']:,.2f}"
+    arr_lost = f"${s['monthly_revenue_lost'] * 12:,.0f} annualized"
+    high_risk = f"{s['active_high_risk_users']:,}"
+    rev_risk = f"${s['active_revenue_at_risk']:,.2f}"
+    arr_risk = f"${s['active_revenue_at_risk'] * 12:,.0f} annualized"
+    roc_auc = f"{cv['roc_auc']:.4f}"
+    top20_mrr = f"{top2['cum_rev_captured_pct']:.1f}%"
+
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 520" width="1120" height="520" role="img" aria-label="Telco Customer Churn Dashboard Preview">
+  <rect width="1120" height="520" fill="#F1F5F9" rx="14"/>
+  <rect x="20" y="20" width="1080" height="480" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5" rx="12"/>
+
+  <!-- Header Banner -->
+  <text x="48" y="62" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#0F172A">Telco Customer Churn &amp; Revenue Risk Analysis</text>
+  <text x="48" y="84" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#64748B">7,043 Customers | Contract, Payment, Tenure, Service Bundles &amp; Predictive Lift</text>
+  <rect x="868" y="46" width="204" height="28" fill="#FFF1F2" stroke="#FECDD3" rx="14"/>
+  <text x="970" y="64" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#BE123C">5-Fold CV ROC-AUC: {roc_auc}</text>
+  <line x1="48" y1="100" x2="1072" y2="100" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- 4 Equal KPI Cards -->
+  <g transform="translate(48, 116)">
+    <rect width="244" height="102" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="44" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#E11D48">{churn_rate}</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748B">Overall Churn Rate</text>
+    <text x="18" y="86" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#94A3B8">1,869 of 7,043 customers</text>
+  </g>
+  <g transform="translate(308, 116)">
+    <rect width="244" height="102" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="44" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#0F172A">{rev_lost}</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748B">Monthly Revenue Lost</text>
+    <text x="18" y="86" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#94A3B8">{arr_lost}</text>
+  </g>
+  <g transform="translate(568, 116)">
+    <rect width="244" height="102" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="44" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#0F172A">{high_risk}</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748B">Active High-Risk Users</text>
+    <text x="18" y="86" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#94A3B8">Calibrated Prob &gt;= 60%</text>
+  </g>
+  <g transform="translate(828, 116)">
+    <rect width="244" height="102" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="44" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#0F172A">{rev_risk}</text>
+    <text x="18" y="68" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748B">Active Revenue at Risk</text>
+    <text x="18" y="86" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#94A3B8">{arr_risk}</text>
+  </g>
+
+  <!-- Left Chart Card: Contract Churn -->
+  <g transform="translate(48, 236)">
+    <rect width="504" height="204" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="30" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Contract Churn</text>
+    <text x="486" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">Interactive Cross-Filter</text>
+
+    <text x="132" y="72" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">Month-to-month</text>
+    <rect x="144" y="54" width="210" height="26" fill="#E11D48" rx="4"/>
+    <text x="362" y="72" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">$120,847.10 <tspan fill="#E11D48">/ 42.71%</tspan></text>
+
+    <text x="132" y="114" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">One year</text>
+    <rect x="144" y="96" width="56" height="26" fill="#94A3B8" rx="4"/>
+    <text x="208" y="114" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">$14,118.45 <tspan fill="#64748B">/ 11.27%</tspan></text>
+
+    <text x="132" y="156" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">Two year</text>
+    <rect x="144" y="138" width="16" height="26" fill="#94A3B8" rx="4"/>
+    <text x="168" y="156" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">$4,165.30 <tspan fill="#64748B">/ 2.83%</tspan></text>
+
+    <text x="18" y="188" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">86.9% of all lost MRR concentrated in Month-to-month contracts</text>
+  </g>
+
+  <!-- Right Chart Card: Payment Churn -->
+  <g transform="translate(568, 236)">
+    <rect width="504" height="204" fill="#F8FAFC" stroke="#E2E8F0" rx="8"/>
+    <text x="18" y="30" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">Payment Churn</text>
+    <text x="486" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">Top 20% Outreach Captures {top20_mrr} Lost MRR</text>
+
+    <text x="158" y="66" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">Electronic check</text>
+    <rect x="170" y="50" width="196" height="22" fill="#E11D48" rx="4"/>
+    <text x="374" y="66" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">$84,288.75 <tspan fill="#E11D48">/ 45.29%</tspan></text>
+
+    <text x="158" y="98" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">Mailed check</text>
+    <rect x="170" y="82" width="83" height="22" fill="#94A3B8" rx="4"/>
+    <text x="261" y="98" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">$16,803.60 <tspan fill="#64748B">/ 19.11%</tspan></text>
+
+    <text x="158" y="130" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">Bank transfer (auto)</text>
+    <rect x="170" y="114" width="72" height="22" fill="#94A3B8" rx="4"/>
+    <text x="250" y="130" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">$20,091.90 <tspan fill="#64748B">/ 16.71%</tspan></text>
+
+    <text x="158" y="162" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">Credit card (auto)</text>
+    <rect x="170" y="146" width="66" height="22" fill="#94A3B8" rx="4"/>
+    <text x="244" y="162" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">$17,946.60 <tspan fill="#64748B">/ 15.24%</tspan></text>
+
+    <text x="18" y="188" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#64748B">Month-to-month x Electronic check drives 55.6% ($77.3K/mo) of total lost revenue</text>
+  </g>
+
+  <!-- Footer Callout -->
+  <text x="48" y="474" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#0F766E">+ Interactive Tenure Cliff, Service-Bundle Stickiness, 5-Fold CV Benchmark, Decile Lift, What-If ROI Simulator &amp; Campaign CSV Export</text>
+</svg>
+"""
+    PREVIEW_SVG.write_text(svg, encoding="utf-8")
+
+
 def main() -> None:
     df = pd.read_csv(INPUT_CSV)
     df["tenure_bucket"] = assign_tenure_bucket(df["tenure_months"])
@@ -1559,8 +1666,9 @@ def main() -> None:
         .replace("__WATCHLIST_JSON__", json.dumps(watchlist))
     )
     OUTPUT_HTML.write_text(html, encoding="utf-8")
+    write_preview_svg(diagnostics)
     print(
-        f"Generated {OUTPUT_HTML} with {len(aggregates)} segments, "
+        f"Generated {OUTPUT_HTML} and {PREVIEW_SVG} with {len(aggregates)} segments, "
         f"{len(reasons)} reason slices, {len(bundles)} bundle slices, "
         f"and {len(watchlist)} high-risk accounts."
     )

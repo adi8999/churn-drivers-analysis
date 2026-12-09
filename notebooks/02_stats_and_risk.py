@@ -169,13 +169,14 @@ def main() -> None:
             f"V={r['cramers_v']:.4f} | p={r['p_value']:.4e}"
         )
 
-    # 2. Feature selection (omit collinear total_charges = tenure_months * monthly_charges)
+    # 2. Leakage-free & collinearity-free feature selection:
+    #    - Exclude post-hoc / synthetic fields (churn_score, churn_reason, cltv)
+    #    - Exclude collinear total_charges (approx tenure_months * monthly_charges)
     feature_cols = [
         c
         for c in [
             "tenure_months",
             "monthly_charges",
-            "cltv",
             "contract",
             "payment_method",
             "internet_service",

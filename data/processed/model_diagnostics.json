@@ -4,8 +4,8 @@
     "churned_customers": 1869,
     "churn_rate_pct": 26.54,
     "monthly_revenue_lost": 139130.85,
-    "active_high_risk_users": 324,
-    "active_revenue_at_risk": 26569.35
+    "active_high_risk_users": 328,
+    "active_revenue_at_risk": 26906.35
   },
   "chi_square": [
     {
@@ -43,44 +43,44 @@
     "n_samples": 7043,
     "n_folds": 5,
     "selected_model": "Logistic Regression",
-    "roc_auc": 0.8531,
-    "pr_auc": 0.664,
+    "roc_auc": 0.8532,
+    "pr_auc": 0.6648,
     "brier_score": 0.1329,
-    "f1_at_050": 0.605,
-    "precision_at_060": 0.7117,
-    "recall_at_060": 0.4173,
-    "cv_runtime_ms": 184.9
+    "f1_at_050": 0.6061,
+    "precision_at_060": 0.7082,
+    "recall_at_060": 0.4168,
+    "cv_runtime_ms": 199.2
   },
   "model_benchmark": [
     {
       "model": "Logistic Regression",
-      "roc_auc": 0.8531,
-      "pr_auc": 0.664,
+      "roc_auc": 0.8532,
+      "pr_auc": 0.6648,
       "brier_score": 0.1329,
-      "f1_at_050": 0.605,
-      "precision_at_060": 0.7117,
-      "recall_at_060": 0.4173,
-      "cv_runtime_ms": 184.9
+      "f1_at_050": 0.6061,
+      "precision_at_060": 0.7082,
+      "recall_at_060": 0.4168,
+      "cv_runtime_ms": 199.2
     },
     {
       "model": "HistGradientBoosting",
-      "roc_auc": 0.8577,
-      "pr_auc": 0.6748,
-      "brier_score": 0.1313,
-      "f1_at_050": 0.5934,
-      "precision_at_060": 0.7268,
-      "recall_at_060": 0.4114,
-      "cv_runtime_ms": 1929.2
+      "roc_auc": 0.8588,
+      "pr_auc": 0.6793,
+      "brier_score": 0.1306,
+      "f1_at_050": 0.597,
+      "precision_at_060": 0.7319,
+      "recall_at_060": 0.4061,
+      "cv_runtime_ms": 2188.6
     },
     {
       "model": "Random Forest",
-      "roc_auc": 0.8577,
-      "pr_auc": 0.6734,
-      "brier_score": 0.1312,
-      "f1_at_050": 0.5931,
-      "precision_at_060": 0.7445,
-      "recall_at_060": 0.3601,
-      "cv_runtime_ms": 1581.5
+      "roc_auc": 0.8576,
+      "pr_auc": 0.677,
+      "brier_score": 0.1311,
+      "f1_at_050": 0.5978,
+      "precision_at_060": 0.742,
+      "recall_at_060": 0.374,
+      "cv_runtime_ms": 1585.7
     }
   ],
   "decile_lift": [
@@ -92,57 +92,57 @@
       "lift": 2.84,
       "cum_customers_pct": 10.0,
       "cum_churn_captured_pct": 28.4,
-      "cum_rev_captured_pct": 32.0
+      "cum_rev_captured_pct": 32.1
     },
     {
       "decile": 2,
       "customers": 704,
-      "churners": 425,
-      "churn_rate_pct": 60.37,
-      "lift": 2.27,
+      "churners": 421,
+      "churn_rate_pct": 59.8,
+      "lift": 2.25,
       "cum_customers_pct": 20.0,
-      "cum_churn_captured_pct": 51.2,
-      "cum_rev_captured_pct": 56.5
+      "cum_churn_captured_pct": 50.9,
+      "cum_rev_captured_pct": 56.4
     },
     {
       "decile": 3,
       "customers": 704,
-      "churners": 316,
-      "churn_rate_pct": 44.89,
-      "lift": 1.69,
+      "churners": 319,
+      "churn_rate_pct": 45.31,
+      "lift": 1.71,
       "cum_customers_pct": 30.0,
-      "cum_churn_captured_pct": 68.1,
-      "cum_rev_captured_pct": 72.2
+      "cum_churn_captured_pct": 68.0,
+      "cum_rev_captured_pct": 72.1
     },
     {
       "decile": 4,
       "customers": 704,
-      "churners": 226,
-      "churn_rate_pct": 32.1,
-      "lift": 1.21,
+      "churners": 224,
+      "churn_rate_pct": 31.82,
+      "lift": 1.2,
       "cum_customers_pct": 40.0,
-      "cum_churn_captured_pct": 80.1,
-      "cum_rev_captured_pct": 83.3
+      "cum_churn_captured_pct": 80.0,
+      "cum_rev_captured_pct": 83.2
     },
     {
       "decile": 5,
       "customers": 705,
-      "churners": 159,
-      "churn_rate_pct": 22.55,
-      "lift": 0.85,
+      "churners": 160,
+      "churn_rate_pct": 22.7,
+      "lift": 0.86,
       "cum_customers_pct": 50.0,
-      "cum_churn_captured_pct": 88.7,
-      "cum_rev_captured_pct": 90.0
+      "cum_churn_captured_pct": 88.6,
+      "cum_rev_captured_pct": 89.9
     },
     {
       "decile": 6,
       "customers": 704,
-      "churners": 102,
-      "churn_rate_pct": 14.49,
-      "lift": 0.55,
+      "churners": 106,
+      "churn_rate_pct": 15.06,
+      "lift": 0.57,
       "cum_customers_pct": 60.0,
-      "cum_churn_captured_pct": 94.1,
-      "cum_rev_captured_pct": 95.0
+      "cum_churn_captured_pct": 94.2,
+      "cum_rev_captured_pct": 95.1
     },
     {
       "decile": 7,
@@ -151,15 +151,15 @@
       "churn_rate_pct": 8.81,
       "lift": 0.33,
       "cum_customers_pct": 70.0,
-      "cum_churn_captured_pct": 97.4,
-      "cum_rev_captured_pct": 97.9
+      "cum_churn_captured_pct": 97.5,
+      "cum_rev_captured_pct": 98.0
     },
     {
       "decile": 8,
       "customers": 704,
-      "churners": 34,
-      "churn_rate_pct": 4.83,
-      "lift": 0.18,
+      "churners": 32,
+      "churn_rate_pct": 4.55,
+      "lift": 0.17,
       "cum_customers_pct": 80.0,
       "cum_churn_captured_pct": 99.3,
       "cum_rev_captured_pct": 99.4
@@ -188,33 +188,33 @@
   "top_odds_ratios": [
     {
       "feature": "dependents_Yes",
-      "coef": -1.4098,
-      "odds_ratio": 0.244
+      "coef": -1.4084,
+      "odds_ratio": 0.245
     },
     {
       "feature": "contract_Two year",
-      "coef": -1.2827,
-      "odds_ratio": 0.277
+      "coef": -1.2807,
+      "odds_ratio": 0.278
     },
     {
       "feature": "tenure_months",
-      "coef": -0.7572,
-      "odds_ratio": 0.469
+      "coef": -0.7484,
+      "odds_ratio": 0.473
     },
     {
       "feature": "contract_One year",
-      "coef": -0.6834,
+      "coef": -0.6823,
       "odds_ratio": 0.505
     },
     {
       "feature": "internet_service_Fiber optic",
-      "coef": 0.4348,
-      "odds_ratio": 1.545
+      "coef": 0.4347,
+      "odds_ratio": 1.544
     },
     {
       "feature": "online_security_Yes",
-      "coef": -0.4274,
-      "odds_ratio": 0.652
+      "coef": -0.4266,
+      "odds_ratio": 0.653
     },
     {
       "feature": "tech_support_Yes",
@@ -223,27 +223,27 @@
     },
     {
       "feature": "paperless_billing_Yes",
-      "coef": 0.3597,
-      "odds_ratio": 1.433
+      "coef": 0.3603,
+      "odds_ratio": 1.434
     },
     {
       "feature": "payment_method_Electronic check",
-      "coef": 0.346,
-      "odds_ratio": 1.413
+      "coef": 0.3467,
+      "odds_ratio": 1.414
     },
     {
       "feature": "monthly_charges",
-      "coef": 0.3451,
+      "coef": 0.3449,
       "odds_ratio": 1.412
     },
     {
       "feature": "internet_service_No",
-      "coef": -0.24,
+      "coef": -0.239,
       "odds_ratio": 0.787
     },
     {
       "feature": "tech_support_No internet service",
-      "coef": -0.24,
+      "coef": -0.239,
       "odds_ratio": 0.787
     }
   ]

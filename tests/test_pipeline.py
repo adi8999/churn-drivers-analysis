@@ -10,6 +10,7 @@ SCORED_CSV = BASE_DIR / "data" / "processed" / "customers_scored.csv"
 DB_PATH = BASE_DIR / "data" / "processed" / "churn.db"
 DIAGNOSTICS_JSON = BASE_DIR / "data" / "processed" / "model_diagnostics.json"
 DASHBOARD_HTML = BASE_DIR / "dashboard.html"
+PREVIEW_SVG = BASE_DIR / "assets" / "dashboard_preview.svg"
 
 
 class TestChurnPipeline(unittest.TestCase):
@@ -31,8 +32,9 @@ class TestChurnPipeline(unittest.TestCase):
 
     def test_sqlite_indexes_and_analytical_views(self) -> None:
         with sqlite3.connect(DB_PATH) as conn:
-            db_count = conn.execute("SELECT COUNT(*) FROM customers_scored").fetchone()[0]
-            self.assertEqual(db_count, len(self.df))
+            for tbl in ["customers_scored", "dim_customers", "fact_subscriptions", "fact_risk_scores"]:
+                count = conn.execute(f"SELECT COUNT(*) FROM {tbl}").fetchone()[0]
+                self.assertEqual(count, len(self.df))
 
             indexes = {
                 row[0]
@@ -93,6 +95,13 @@ class TestChurnPipeline(unittest.TestCase):
         self.assertIn("playbook-filter", html)
         self.assertIn("lift-chart", html)
         self.assertIn("benchmark-body", html)
+
+        # Verify leakage-free feature guard & README SVG preview
+        or_features = {item["feature"] for item in self.diagnostics["top_odds_ratios"]}
+        self.assertNotIn("cltv", or_features)
+        self.assertNotIn("total_charges", or_features)
+        self.assertTrue(PREVIEW_SVG.exists())
+        self.assertIn("<svg", PREVIEW_SVG.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
